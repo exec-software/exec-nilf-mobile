@@ -1,6 +1,6 @@
 # Reporting security issues
 
-Use [private vulnerability reporting](https://github.com/exec-software/exec-nil-framework-mobile/security/advisories/new)
+Use [private vulnerability reporting](https://github.com/exec-software/exec-nilf-mobile/security/advisories/new)
 when it is available. Otherwise, open a minimal issue requesting a private
 channel, without exploit details, credentials or private data. There is no
 guaranteed response time.

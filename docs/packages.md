@@ -9,9 +9,9 @@ state, screen composition and platform packaging in the consumer.
 
 | Package | Source | What it provides |
 | --- | --- | --- |
-| `nillayout` | [exec-nil-framework-layout](https://github.com/exec-software/exec-nil-framework-layout) | Rectangles, insets, rows, columns and hit testing without a window |
-| `nildisplacer` | [exec-nil-framework-displacer](https://github.com/exec-software/exec-nil-framework-displacer) | Clay theme, checkboxes, buttons, single-line fields, editing toolbar, scrolling and focus traversal. Depends on `nillayout`. |
-| `nilwebview` | [exec-nil-framework-webview](https://github.com/exec-software/exec-nil-framework-webview/pull/2) | Matrix browser API, currently in review. Requires a separate native provider. |
+| `nillayout` | [exec-nil-framework-layout](https://github.com/exec-software/exec-nilf-layout) | Rectangles, insets, rows, columns and hit testing without a window |
+| `nildisplacer` | [exec-nil-framework-displacer](https://github.com/exec-software/exec-nilf-displacer) | Clay theme, checkboxes, buttons, single-line fields, editing toolbar, scrolling and focus traversal. Depends on `nillayout`. |
+| `nilwebview` | [exec-nil-framework-webview](https://github.com/exec-software/exec-nilf-webview/pull/2) | Matrix browser API, currently in review. Requires a separate native provider. |
 
 ## GitHub as the source host
 
@@ -99,7 +99,7 @@ sdk/nilbuild fetch --project examples/daypack/nil.project.nildata --locked
 ```
 
 The [application manifest](../examples/daypack/nil.project.nildata) requests
-only `nildisplacer`. Its [package manifest](https://github.com/exec-software/exec-nil-framework-displacer/blob/6c159ee23730f6b04efd4c565d351a5e90dc5601/nil.package.nildata)
+only `nildisplacer`. Its [package manifest](https://github.com/exec-software/exec-nilf-displacer/blob/6c159ee23730f6b04efd4c565d351a5e90dc5601/nil.package.nildata)
 requests `nillayout`. The [application lock](../examples/daypack/nil.lock.nildata)
 records both exact commits and file digests. The same source uses both modules.
 
@@ -117,7 +117,7 @@ is optional and absent from this dependency graph.
 
 [Field Notes](../examples/fieldnotes/src/main.matrix) is a single-screen
 notebook written in Matrix. Its [lock](../examples/fieldnotes/nil.lock.nildata)
-selects the [Displacer editing controls](https://github.com/exec-software/exec-nil-framework-displacer/pull/4)
+selects the [Displacer editing controls](https://github.com/exec-software/exec-nilf-displacer/pull/4)
 and `nillayout`. Daypack keeps its earlier lock. Rebuild the pinned SDK with
 `scripts/update-sdk.sh` to get the matching canvas input events.
 
@@ -135,9 +135,9 @@ with `scripts/local-packages.py` to use [sibling checkouts](#local-development).
 - Select a row to edit it. Save updates that note in place. Cancel or
   Escape restores the draft you had before opening the row.
 - Drag the list or use the wheel, Page Up or Page Down. Tab and Shift+Tab
-  cycle through enabled controls. The [viewport](https://github.com/exec-software/exec-nil-framework-displacer/blob/812b72441fcd5f676dc0413bce63d19fd7a59919/docs/viewport.md)
+  cycle through enabled controls. The [viewport](https://github.com/exec-software/exec-nilf-displacer/blob/812b72441fcd5f676dc0413bce63d19fd7a59919/docs/viewport.md)
   scrolls to reveal a newly focused row.
-- The [field](https://github.com/exec-software/exec-nil-framework-displacer/blob/812b72441fcd5f676dc0413bce63d19fd7a59919/docs/field.md)
+- The [field](https://github.com/exec-software/exec-nilf-displacer/blob/812b72441fcd5f676dc0413bce63d19fd7a59919/docs/field.md)
   holds one line of up to 1,024 UTF-8 bytes. Left, Right, Backspace and
   Delete work one Unicode scalar at a time. A letter and a separate combining
   mark take two steps. Home and End move to the limits of the line.
@@ -175,7 +175,7 @@ sequence since loading stops at the first missing number.
    `exec-nil-framework-<name>` for the repository. Use a
    compact lowercase `nil<name>` for the package and top-level Matrix book.
    Keep `nil.std` for the SDK standard library.
-2. Put a [nil.package.v1 manifest](https://github.com/exec-software/exec-nil-framework/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
+2. Put a [nil.package.v1 manifest](https://github.com/exec-software/exec-nilf/blob/874621388dc3ea280c11245ae317490b0163c202/docs/tools/packages.md)
    at the repository root in `nil.package.nildata`. Expose `src` and put public
    declarations in `src/<package>/package.matrix`. Use HTTPS dependencies with
    full commit pins. A released tag can also be resolved and locked.
@@ -195,10 +195,10 @@ registry becomes available so existing applications can keep their imports.
 
 ## WebView on Linux
 
-The tested [WebView package revision](https://github.com/exec-software/exec-nil-framework-webview/commit/915db2859f2d659c674cfd6bb3f4d5d7e2d52aa4)
-includes the changes from [provider PR #1](https://github.com/exec-software/exec-nil-framework-webview/pull/1).
+The tested [WebView package revision](https://github.com/exec-software/exec-nilf-webview/commit/915db2859f2d659c674cfd6bb3f4d5d7e2d52aa4)
+includes the changes from [provider PR #1](https://github.com/exec-software/exec-nilf-webview/pull/1).
 It is a review commit. Check the merged revision before adopting it for release.
-Use the [provider build instructions](https://github.com/exec-software/exec-nil-framework-webview/blob/915db2859f2d659c674cfd6bb3f4d5d7e2d52aa4/README.md#build-and-try-the-example)
+Use the [provider build instructions](https://github.com/exec-software/exec-nilf-webview/blob/915db2859f2d659c674cfd6bb3f4d5d7e2d52aa4/README.md#build-and-try-the-example)
 with GTK4 and WebKitGTK 6.0 development files. Set `NILWEBVIEW_PROVIDER` to the
 absolute path of the trusted library.
 
@@ -215,7 +215,7 @@ object
   dependencies is an array
     item is an object
       name is "nilwebview"
-      git is "https://github.com/exec-software/exec-nil-framework-webview.git"
+      git is "https://github.com/exec-software/exec-nilf-webview.git"
       commit is "915db2859f2d659c674cfd6bb3f4d5d7e2d52aa4"
     end object
   end array

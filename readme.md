@@ -1,7 +1,7 @@
 # nil-mobile
 
 Build a native Linux application, a Windows executable, or an Android APK
-from the same [Ny or Matrix](https://github.com/exec-software/exec-nil-framework)
+from the same [Ny or Matrix](https://github.com/exec-software/exec-nilf)
 project. The `nilmobile` command compiles the program, bundles its assets and
 runtime notices, and can launch it on the desktop or an Android device.
 
@@ -14,7 +14,7 @@ can also display their output on Android.
 ## Build and run
 
 Start on Linux with Git, Bash, Python 3, and the
-[NIL build dependencies](https://github.com/exec-software/exec-nil-framework/blob/7fe6044365561f1146af851e85b0020374c4dd31/docs/getting-started/index.md#prerequisites),
+[NIL build dependencies](https://github.com/exec-software/exec-nilf/blob/7fe6044365561f1146af851e85b0020374c4dd31/docs/getting-started/index.md#prerequisites),
 including LLVM for native code generation. The host-only build skips the
 Android and Windows toolchains.
 
@@ -81,7 +81,7 @@ starts an activity and does not accept command-line arguments.
 
 ## Source packages
 
-Daypack and Field Notes both use [Displacer controls](https://github.com/exec-software/exec-nil-framework-displacer)
+Daypack and Field Notes both use [Displacer controls](https://github.com/exec-software/exec-nilf-displacer)
 and include dependency locks. Run either with Git on your `PATH` and the
 pinned SDK. Field Notes uses its clipboard and text composition APIs.
 
@@ -127,6 +127,10 @@ device checks. For SDK maintenance, `scripts/update-sdk.sh --ref REF`
 builds a specific revision without moving the pins. `--latest` updates both
 the framework and SQLite pins to stable releases, which can predate features
 used by the examples.
+
+## Source package
+
+[Package NIL Mobile with Djinn](docs/djinn.md).
 
 ## License
 

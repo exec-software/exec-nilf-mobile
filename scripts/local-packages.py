@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT.parent,
-                        help="parent of the exec-nil-framework-* checkouts (default: mobile's parent)")
+                        help="parent of the exec-nilf-* or legacy exec-nil-framework-* checkouts (default: mobile's parent)")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="e.g. sdk/nilbuild fetch --locked")
     args = parser.parse_args()
     if not args.command or not args.root.is_dir():
@@ -23,12 +23,19 @@ def main():
     env = dict(os.environ, GIT_ALLOW_PROTOCOL="file")
     env.setdefault("NIL_PACKAGE_CACHE", str(ROOT / ".deps/local-packages"))
     count = int(env.get("GIT_CONFIG_COUNT", "0"))
-    for repo in sorted(args.root.glob("exec-nil-framework-*")):
-        if not re.fullmatch(r"exec-nil-framework-[a-zA-Z0-9_-]+", repo.name) or not (repo / ".git").exists():
-            continue
-        env[f"GIT_CONFIG_KEY_{count}"] = f"url.{repo.resolve().as_uri()}.insteadOf"
-        env[f"GIT_CONFIG_VALUE_{count}"] = f"https://github.com/exec-software/{repo.name}.git"
-        count += 1
+    prefixes = ("exec-nilf-", "exec-nil-framework-")
+    siblings = {}
+    for prefix in prefixes:
+        for repo in sorted(args.root.glob(prefix + "*")):
+            suffix = repo.name[len(prefix):]
+            if re.fullmatch(r"[a-zA-Z0-9_-]+", suffix) and (repo / ".git").exists():
+                siblings.setdefault(suffix, repo)
+    for suffix, repo in siblings.items():
+        # Both URL spellings must use the same tree, even in a transitive lock.
+        for prefix in prefixes:
+            env[f"GIT_CONFIG_KEY_{count}"] = f"url.{repo.resolve().as_uri()}.insteadOf"
+            env[f"GIT_CONFIG_VALUE_{count}"] = f"https://github.com/exec-software/{prefix}{suffix}.git"
+            count += 1
     env["GIT_CONFIG_COUNT"] = str(count)
     try:
         os.execvpe(args.command[0], args.command, env)

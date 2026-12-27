@@ -102,7 +102,7 @@ main returns override integer begin paragraph
                     otherwise when event-for with notification, paste-item then
                         evaluate done with (request-clipboard-text with surface), "paste"
                     otherwise when event-for with notification, website then
-                        evaluate done with (open-link with surface, "https://github.com/exec-software/exec-nil-framework"), "open website"
+                        evaluate done with (open-link with surface, "https://github.com/exec-software/exec-nilf"), "open website"
                     end when
                 otherwise when is-toggle with notification then
                     when event-for with notification, enabled-item then
