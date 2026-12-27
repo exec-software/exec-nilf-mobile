@@ -1,0 +1,25 @@
+nildata 1
+object
+  schema is "djinn.project.v1"
+  name is "nilf-mobile"
+  version is "v1-rc.1"
+  build is an object
+    driver is "project"
+    versionFile is "version"
+    licenseFile is "LICENSE"
+    packageFiles is an array
+      item is "nilmobile"
+      item is "platform"
+      item is "framework-revision.txt"
+      item is "sqlite-release.txt"
+      item is "scripts"
+      item is "tests"
+      item is "examples"
+    end array
+    test is an array
+      item is "python3"
+      item is "-B"
+      item is "tests/test_audit_paths.py"
+    end array
+  end object
+end object

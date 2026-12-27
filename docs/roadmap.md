@@ -50,12 +50,12 @@ format. Defer release distribution, binary hosting and registry work.
 `dependencies` (name, git location, tag or commit), and the lock file
 `nil.lock.nildata` records each commit and a digest of its files. The design is
 NIL-0032. The framework guide is `docs/tools/packages.md`.
-[Framework PR #53](https://github.com/exec-software/exec-nil-framework/pull/53)
+[Framework PR #53](https://github.com/exec-software/exec-nilf/pull/53)
 merged at `8746213`. The framework's `nilbuild.package-contract` covers 28
-cases. This branch builds on [mobile PR #3](https://github.com/exec-software/exec-nil-framework-mobile/pull/3)
-and pins `7fe6044` from [framework PR #56](https://github.com/exec-software/exec-nil-framework/pull/56),
-including the ordered input from [PR #55](https://github.com/exec-software/exec-nil-framework/pull/55)
-and the canvas from [PR #54](https://github.com/exec-software/exec-nil-framework/pull/54).
+cases. This branch builds on [mobile PR #3](https://github.com/exec-software/exec-nilf-mobile/pull/3)
+and pins `7fe6044` from [framework PR #56](https://github.com/exec-software/exec-nilf/pull/56),
+including the ordered input from [PR #55](https://github.com/exec-software/exec-nilf/pull/55)
+and the canvas from [PR #54](https://github.com/exec-software/exec-nilf/pull/54).
 After review, move the pin to the merged revision and rebuild the SDK.
 
 `nilmobile` uses the resolved project description for every target.
@@ -86,7 +86,7 @@ density changes and screen timeout followed by wake also passed there.
 Physical Android hardware, native Windows and hardware graphics checks
 remain open for this application.
 
-Field Notes pins `812b724` from [Displacer PR #4](https://github.com/exec-software/exec-nil-framework-displacer/pull/4).
+Field Notes pins `812b724` from [Displacer PR #4](https://github.com/exec-software/exec-nilf-displacer/pull/4).
 With an empty package cache, `nilbuild fetch --locked` retrieved Displacer
 and its layout dependency from GitHub over HTTPS. A clean build for both
 targets succeeded with Git transports disabled and left the lock unchanged.
@@ -104,7 +104,7 @@ its lock and repeat the [desktop and Android checks](../CONTRIBUTING.md).
 
 ### Displacer buttons
 
-The [button guide](https://github.com/exec-software/exec-nil-framework-displacer/blob/634b50c9d7f3570333f8f2f2214f9f98dda96440/docs/button.md)
+The [button guide](https://github.com/exec-software/exec-nilf-displacer/blob/634b50c9d7f3570333f8f2f2214f9f98dda96440/docs/button.md)
 describes the six text variants, four sizes, focus ring, loading indicator
 and release behavior. The locked package consumer and software-rendered
 pixel tests passed in the interpreter and native Linux builds. The display
@@ -117,8 +117,8 @@ Displacer revision separately after review.
 
 ### WebView
 
-[Provider PR #1](https://github.com/exec-software/exec-nil-framework-webview/pull/1)
-precedes [package PR #2](https://github.com/exec-software/exec-nil-framework-webview/pull/2).
+[Provider PR #1](https://github.com/exec-software/exec-nilf-webview/pull/1)
+precedes [package PR #2](https://github.com/exec-software/exec-nilf-webview/pull/2).
 The latter includes the former on its feature branch. Its `nilwebview` package
 at `915db28` was fetched over HTTPS with framework `8746213`. An isolated copy
 of the message console built for VM and native without direct source paths.

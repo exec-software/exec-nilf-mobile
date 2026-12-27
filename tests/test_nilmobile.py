@@ -53,6 +53,12 @@ class ProjectResolution(unittest.TestCase):
 
             # --get-url applies Git's rewrite rules without making any connection.
             self.assertEqual(output("git", "ls-remote", "--get-url", url), local.as_uri())
+            canonical = url.replace("exec-nil-framework-", "exec-nilf-")
+            self.assertEqual(output("git", "ls-remote", "--get-url", canonical), local.as_uri())
+            new = root / "exec-nilf-sample"
+            (new / ".git").mkdir(parents=True)
+            for remote in (url, canonical):
+                self.assertEqual(output("git", "ls-remote", "--get-url", remote), new.as_uri())
             self.assertEqual(output("git", "config", "--get", "example.keep"), "set")
             self.assertEqual(output(sys.executable, "-c", "import os; print(os.environ['GIT_ALLOW_PROTOCOL'])"), "file")
             missing = subprocess.run(command + ["git", "ls-remote", "https://example.invalid/missing.git"],

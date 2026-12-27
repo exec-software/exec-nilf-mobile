@@ -149,7 +149,7 @@ add Android:
   edges. It can discard excess motion while the program is busy. Focus loss,
   a cancelled touch or suspension abandons the current gesture. Daypack
   remembers which row and pointer began the press and checks both on release.
-- **Ordered events.** Field Notes walks the [canvas input events](https://github.com/exec-software/exec-nil-framework/blob/7fe6044365561f1146af851e85b0020374c4dd31/docs/standard-library/game.md#text-navigation-and-scrolling)
+- **Ordered events.** Field Notes walks the [canvas input events](https://github.com/exec-software/exec-nilf/blob/7fe6044365561f1146af851e85b0020374c4dd31/docs/standard-library/game.md#text-navigation-and-scrolling)
   in arrival order. A tap can change focus before text arrives in the
   same frame. Modifier flags reflect Shift, Control and Alt when each event
   occurred. The app routes vertical wheel motion to

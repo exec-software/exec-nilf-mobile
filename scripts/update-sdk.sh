@@ -17,7 +17,7 @@
 # work in progress there can neither be disturbed nor leak into this SDK.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-url="${NIL_FRAMEWORK_URL:-https://github.com/exec-software/exec-nil-framework.git}"
+url="${NIL_FRAMEWORK_URL:-https://github.com/exec-software/exec-nilf.git}"
 source_dir="$root/.deps/framework" build="$root/.deps/build"
 latest=0 ref="" tests=OFF android=1 windows=1 abis=(arm64-v8a x86_64) api=29
 
