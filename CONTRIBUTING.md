@@ -12,6 +12,7 @@ Run the checks before submitting:
 
 ```sh
 python3 -B tests/test_nilmobile.py
+python3 -B tests/test_sdk_checkout.py
 python3 -B tests/test_audit_paths.py
 python3 -B scripts/audit-paths.py --root .
 ```

@@ -33,8 +33,10 @@ Hello from Matrix
 ```
 
 The build script checks out the [pinned framework revision](framework-revision.txt)
-under `.deps/` and builds the SDK in `sdk/`. To use a compatible existing
-installation, set `NIL_SDK` to its root directory.
+under `.deps/` and builds the SDK in `sdk/`. For split framework revisions it
+fetches the exact [source units](docs/adr/0002-framework-source-units.md)
+recorded by that commit. Earlier single-repository revisions still work.
+To use a compatible existing installation, set `NIL_SDK` to its root directory.
 
 ## Build for Android and Windows
 
@@ -119,6 +121,7 @@ Run the CLI tests with Python 3. The package test also needs the host SDK.
 
 ```sh
 python3 -B tests/test_nilmobile.py
+python3 -B tests/test_sdk_checkout.py
 python3 -B tests/test_packages.py
 ```
 

@@ -43,12 +43,32 @@ if [ "$latest" = 1 ]; then
 fi
 pinned="$(cat "$root/framework-revision.txt")"; ref="${ref:-$pinned}"
 
-[ -d "$source_dir/.git" ] || git clone --quiet "$url" "$source_dir"
-git -C "$source_dir" fetch --quiet --tags --prune origin
+[ -d "$source_dir/.git" ] || git clone --quiet --no-checkout "$url" "$source_dir"
+git -C "$source_dir" fetch --quiet --tags --prune --no-recurse-submodules origin
 commit="$(git -C "$source_dir" rev-parse --verify --quiet "origin/$ref^{commit}" \
   || git -C "$source_dir" rev-parse --verify --quiet "$ref^{commit}")" || die "unknown framework ref: $ref"
 say "Framework $ref (${commit:0:12})"
+# A path such as nilcompiler can be a submodule at one revision and a
+# tracked directory at another. Retire the old worktrees before switching.
+if [ -f "$source_dir/.gitmodules" ]; then
+  git -C "$source_dir" submodule foreach --quiet --recursive '
+    changes=$(git status --porcelain --ignore-submodules=all) && test -z "$changes"
+  ' || die "modified framework unit in .deps/framework; preserve local work before switching"
+  if [ "$(git -C "$source_dir" rev-parse HEAD)" != "$commit" ]; then
+    git -C "$source_dir" submodule deinit --quiet --all
+  fi
+fi
 git -C "$source_dir" checkout --quiet --force --detach "$commit"
+if [ -f "$source_dir/.gitmodules" ]; then
+  say "Fetching the framework's pinned source units"
+  git -C "$source_dir" submodule sync --quiet --recursive
+  if ! git -C "$source_dir" submodule update --init --recursive --checkout; then
+    # An interrupted checkout can register empty worktrees with a mismatched
+    # index. Only discard this attempt after the clean-unit check above.
+    git -C "$source_dir" submodule deinit --quiet --force --all
+    die "could not check out the framework's pinned source units"
+  fi
+fi
 
 # Changes the framework does not have yet. Each one disappears from patches/
 # once a release contains it.

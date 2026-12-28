@@ -15,9 +15,13 @@ sh scripts/djinn.sh check
 sh scripts/djinn.sh package
 ```
 
-The launcher verifies the kit before each action. Inspection and validation
-scan the checkout. Packaging compares selected files with the Git index,
-so stage intentional changes to those files first. Review the selection in
+The launcher verifies the kit before each action. Package from a clean source
+checkout. Inspection and validation scan the entire checkout, including a
+downloaded framework under `.deps/` if the SDK updater has already run.
+Use a separate checkout for SDK builds so the source audit sees only Mobile.
+
+Packaging compares selected files with the Git index, so stage intentional
+changes to those files first. Review the selection in
 [`djinn.nilf-mobile.nildata`](../djinn.nilf-mobile.nildata). No application code runs during these steps.
 
 Find the local archive at
