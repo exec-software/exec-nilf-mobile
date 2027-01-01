@@ -35,6 +35,99 @@ class Versions(unittest.TestCase):
                 nilmobile.newest(root / "android-9", "*", "NDK")
 
 
+class TargetProfiles(unittest.TestCase):
+    legacy = "Usage: nilcompiler [options]\n  --no-bundle\n"
+    modern = legacy + "  --cfg-target=OS/ARCH\n  --list-targets\n"
+    arm = dict(name="android/arm64", triple="aarch64-linux-android29", format="ELF", entry="main", object=True)
+    intel = dict(name="android/x86_64", triple="x86_64-linux-android29", format="ELF", entry="main", object=True)
+    windows = dict(name="windows-gnu/x86_64", triple="x86_64-w64-windows-gnu", format="COFF", entry="main", object=True)
+
+    def report(self, *profiles):
+        return json.dumps({"schema": "nil.targets.v1", "host": "linux/x86_64", "targets": profiles})
+
+    def tools(self):
+        tools = nilmobile.Toolchain.__new__(nilmobile.Toolchain)
+        tools.nil = pathlib.Path("sdk")
+        tools.min_api = 29
+        return tools
+
+    def test_new_sdk_selects_each_target_and_compiles_distinct_test_harnesses(self):
+        tools = self.tools()
+        project = types.SimpleNamespace(name="app", tools=tools, compile=mock.Mock())
+        work = pathlib.Path("out")
+        with mock.patch.object(nilmobile, "run", side_effect=[self.modern, self.report(self.arm, self.intel, self.windows)]) as run:
+            self.assertEqual(tools.windows_flags(), ("--cfg-target=windows-gnu/x86_64",))
+            programs = nilmobile.android_programs(project, work, ["arm64-v8a", "x86_64"], ("--test",))
+            self.assertEqual([call.args[1] for call in run.call_args_list], ["--help", "--list-targets"])
+        for abi, profile in (("arm64-v8a", "android/arm64"), ("x86_64", "android/x86_64")):
+            self.assertEqual(programs[abi], work / abi / "app.nil")
+            project.compile.assert_any_call("--no-bundle", "--cfg-target=" + profile, "--test", output=programs[abi])
+        self.assertEqual(project.compile.call_count, 2)
+
+    def test_legacy_compiler_shares_one_untargeted_file(self):
+        project = types.SimpleNamespace(name="app", tools=self.tools(), compile=mock.Mock())
+        work = pathlib.Path("out")
+        with mock.patch.object(nilmobile, "run", side_effect=[self.legacy]):
+            self.assertEqual(project.tools.windows_flags(), ())
+            programs = nilmobile.android_programs(project, work, list(nilmobile.TRIPLES), ())
+        self.assertEqual(set(programs.values()), {work / "app.nil"})
+        project.compile.assert_called_once_with("--no-bundle", output=work / "app.nil")
+
+    def test_partial_help_or_invalid_report_never_falls_back(self):
+        for help_text in ("", "unrelated command", self.legacy + "--cfg-target=OS/ARCH",
+                          self.legacy + "--list-targets", self.legacy + "--emit-object"):
+            with self.subTest(help=help_text), mock.patch.object(nilmobile, "run", side_effect=[help_text]):
+                with self.assertRaises(nilmobile.Failure):
+                    self.tools().windows_flags()
+        for report in ("not json", "[]", "{}", self.report(), self.report(None), self.report(self.arm, self.arm),
+                       self.report(self.arm).replace("nil.targets.v1", "nil.targets.v2"),
+                       self.report(dict(self.arm, object=1)), self.report(dict(self.arm, triple=None)),
+                       nilmobile.Failure("inventory rejected")):
+            with self.subTest(report=report), mock.patch.object(nilmobile, "run", side_effect=[self.modern, report]):
+                with self.assertRaises(nilmobile.Failure):
+                    self.tools().android_flags("arm64-v8a")
+
+    def test_absent_or_incompatible_profiles_stop_before_first_compile(self):
+        for row in (self.windows, dict(self.intel, object=False), dict(self.intel, format="COFF"),
+                    dict(self.intel, entry="other"), dict(self.intel, triple="x86_64-linux-android30")):
+            project = types.SimpleNamespace(tools=self.tools(), name="app", compile=mock.Mock())
+            with self.subTest(row=row), mock.patch.object(nilmobile, "run", side_effect=[self.modern, self.report(self.arm, row)]):
+                with self.assertRaisesRegex(nilmobile.Failure, "android/x86_64"):
+                    nilmobile.android_programs(project, pathlib.Path("out"), list(nilmobile.TRIPLES), ())
+                project.compile.assert_not_called()
+        msvc = dict(self.windows, triple="x86_64-pc-windows-msvc")
+        with mock.patch.object(nilmobile, "run", side_effect=[self.modern, self.report(msvc)]):
+            with self.assertRaisesRegex(nilmobile.Failure, "windows-gnu/x86_64"):
+                self.tools().windows_flags()
+
+    def test_rejected_target_is_not_retried_as_host(self):
+        project = types.SimpleNamespace(tools=self.tools(), name="app",
+                                        compile=mock.Mock(side_effect=nilmobile.Failure("target rejected")))
+        with mock.patch.object(nilmobile, "run", side_effect=[self.modern, self.report(self.arm)]):
+            with self.assertRaisesRegex(nilmobile.Failure, "target rejected"):
+                nilmobile.android_programs(project, pathlib.Path("out"), ["arm64-v8a"], ())
+        project.compile.assert_called_once_with("--no-bundle", "--cfg-target=android/arm64",
+                                                output=pathlib.Path("out/arm64-v8a/app.nil"))
+
+    def test_cli_checks_the_requested_profiles_and_deduplicates_legacy(self):
+        for target, probes, expected in (
+                ("android", [self.legacy], [mock.call()]),
+                ("android", [self.modern, self.report(self.arm, self.intel)],
+                 [mock.call("--cfg-target=android/arm64"), mock.call("--cfg-target=android/x86_64")]),
+                ("windows", [self.modern, self.report(self.windows)], [mock.call("--cfg-target=windows-gnu/x86_64")]),
+                ("desktop", [], [mock.call()])):
+            tools = self.tools()
+            tools.android = mock.Mock()
+            project = types.SimpleNamespace(tools=tools, check=mock.Mock())
+            with self.subTest(target=target, expected=expected), mock.patch.object(nilmobile, "run", side_effect=probes), \
+                    mock.patch.object(nilmobile, "Toolchain", return_value=tools), \
+                    mock.patch.object(nilmobile, "Project", return_value=project), \
+                    mock.patch.object(nilmobile, "build_" + target), mock.patch("builtins.print"), \
+                    mock.patch.object(sys, "argv", ["nilmobile", "build", ".", "--target", target]):
+                self.assertEqual(nilmobile.main(), 0)
+                self.assertEqual(project.check.call_args_list, expected)
+
+
 class ProjectResolution(unittest.TestCase):
     def test_local_packages_map_siblings_and_block_network_fallback(self):
         with tempfile.TemporaryDirectory(prefix="nil siblings ") as directory:
@@ -231,7 +324,7 @@ class LinuxPackage(unittest.TestCase):
 
 
 class Notices(unittest.TestCase):
-    def write(self, program):
+    def write(self, program, *additional):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "notices").mkdir()
@@ -240,7 +333,12 @@ class Notices(unittest.TestCase):
                 (root / name).write_text(text)
             (root / "program.nil").write_bytes(program)
             project = types.SimpleNamespace(name="sample", tools=types.SimpleNamespace(nil=root))
-            return nilmobile.write_notices(project, root / "program.nil", root).read_text()
+            others = []
+            for i, content in enumerate(additional):
+                path = root / f"program-{i}.nil"
+                path.write_bytes(content)
+                others.append(path)
+            return nilmobile.write_notices(project, root / "program.nil", root, *others).read_text()
 
     def test_every_program_carries_the_framework_license(self):
         text = self.write(b"ui.v1.window.open")
@@ -252,6 +350,11 @@ class Notices(unittest.TestCase):
         for part in ("framework license", "stb license", "font license"):
             self.assertIn(part, text)
 
+    def test_android_notices_cover_all_abis_once(self):
+        text = self.write(b"ui.v1.window.open", b"game.v1.available", b"game.v1.open")
+        for part in ("framework license", "stb license", "font license"):
+            self.assertEqual(text.count(part), 1)
+
     def test_a_missing_text_stops_the_build(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -262,6 +365,21 @@ class Notices(unittest.TestCase):
 
 
 class Devices(unittest.TestCase):
+    def test_counter_waits_for_its_controls_and_stops_on_a_missing_screen(self):
+        import test_ui
+        tools, device = mock.Mock(), mock.Mock()
+        tools.read.return_value = {"identifier": "example.test"}
+        device.screen.return_value = {"Hello, Matrix. Count: 0": {}}
+        with mock.patch.object(test_ui.nilmobile, "Project", return_value=types.SimpleNamespace(root=ROOT)), \
+                mock.patch.object(test_ui.nilmobile, "build_android"), \
+                mock.patch.object(test_ui, "wait", side_effect=lambda condition, seconds: condition()) as wait, \
+                mock.patch("builtins.print") as output:
+            self.assertEqual(test_ui.counter(tools, device, ["x86_64"]), 1)
+        output.assert_called_once_with("FAIL counter: opens")
+        self.assertEqual(wait.call_args.args[1], 45)
+        device.tap.assert_not_called()
+        device.shell.assert_not_called()
+
     def pick(self, listing, wanted=None):
         with mock.patch.object(nilmobile, "run", return_value="List of devices attached\n" + listing):
             return nilmobile.pick_device(types.SimpleNamespace(adb="adb"), wanted)

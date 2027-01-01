@@ -139,29 +139,39 @@ def wait(condition, seconds=15):
     return None
 
 
-def suite_projects(tools, root):
+def suite_projects(tools, root, selection=()):
     """One project for each of the framework's own interface suites, with its tests."""
-    return [suite_project(tools, root / suite.stem, suite) for suite in SUITES]
+    return [suite_project(tools, root / suite.stem, suite, selection) for suite in SUITES]
 
 
-def suite_project(tools, root, suite):
+def suite_project(tools, root, suite, selection=()):
     (root / "src").mkdir(parents=True)
     shutil.copy(suite, root / "src" / "main.matrix")
     for name in ("nil.project.nildata", "nil.mobile.nildata"):
         config = (ROOT / "examples/hello-matrix" / name).read_text()
         (root / name).write_text(config.replace("hello-matrix", "ui-suite").replace("hellomatrix", "uisuite"))
-    listed = nilmobile.run(tools.nil / "nilcompiler", "--test-list", "-I", tools.nil / "nilstd",
-                           root / "src" / "main.matrix", capture=True)
+    project = nilmobile.Project(root, tools)
+    listed = nilmobile.run(*project.compiler_command("--test-list", *selection), cwd=project.root,
+                           capture=True, merge_stderr=False)
     tests = [test for test in json.loads(listed)["tests"] if test["suite"].startswith(("nil.std.ui.gtk", "nil.std.ui.desktop"))]
     assert tests, "the framework suite has no tests"
-    return nilmobile.Project(root, tools), tests
+    return project, tests
 
 
 def framework_suite(tools, device, abis):
+    # Android loads the first supported ABI present in this APK. Discover the
+    # test IDs from that exact profile, including target-conditional tests.
+    selection = ()
+    if tools.target_inventory is not None:
+        supported = device.shell("getprop ro.product.cpu.abilist").strip().split(",")
+        abi = next((abi for abi in supported if abi in abis), None)
+        if not abi:
+            raise nilmobile.Failure("no selected ABI can run on this Android device")
+        selection = tools.android_flags(abi)
     failures = 0
     with tempfile.TemporaryDirectory(prefix="nil-mobile-ui-") as directory:
         identifier = "software.exec.nilmobile.uisuite"
-        for project, tests in suite_projects(tools, Path(directory)):
+        for project, tests in suite_projects(tools, Path(directory), selection):
             device.install(nilmobile.build_android(project, abis, False, ("--test",)))
             for test in tests:
                 since = device.clock()
@@ -180,35 +190,51 @@ def counter(tools, device, abis):
     identifier = tools.read(project.root / "nil.mobile.nildata")["identifier"]
     device.install(nilmobile.build_android(project, abis, False))
 
-    def check(name, condition):
+    def check(name, condition, seconds=15):
         nonlocal failures
-        passed = bool(wait(condition))
-        failures += not passed
-        print(f"{'ok  ' if passed else 'FAIL'} counter: {name}")
+        result = wait(condition, seconds) if seconds else condition()
+        failures += not result
+        print(f"{'ok  ' if result else 'FAIL'} counter: {name}")
+        return result
 
-    def shows(text):
-        return lambda: text in device.screen(identifier)
+    def screen_with(*labels):
+        # Use the same package-filtered snapshot for a check and its tap.
+        # The activity can still be attaching its controls after launch.
+        def snapshot():
+            screen = device.screen(identifier)
+            return screen if all(label in screen for label in labels) else None
+        return snapshot
 
     device.start(identifier)
-    check("opens", shows("Hello, Matrix. Count: 0"))
-    check("reset starts disabled", lambda: device.screen(identifier)["Reset"].get("enabled") == "false")
-    device.tap(device.screen(identifier)["Add 1"])
-    check("a tap counts", shows("Hello, Matrix. Count: 1"))
-    device.tap(device.screen(identifier)["Count in steps of ten"])
-    check("the checkbox renames the button", shows("Add 10"))
-    device.tap(device.screen(identifier)["Add 10"])
-    check("the new step applies", shows("Hello, Matrix. Count: 11"))
-    device.tap(device.screen(identifier)["Matrix"])
+    initial = check("opens", screen_with("Hello, Matrix. Count: 0", "Reset", "Add 1"), 45)
+    if not initial:
+        return failures
+    check("reset starts disabled", lambda: initial["Reset"].get("enabled") == "false", 0)
+    device.tap(initial["Add 1"])
+    counted = check("a tap counts", screen_with("Hello, Matrix. Count: 1", "Count in steps of ten"))
+    if not counted:
+        return failures
+    device.tap(counted["Count in steps of ten"])
+    changed = check("the checkbox renames the button", screen_with("Add 10"))
+    if not changed:
+        return failures
+    device.tap(changed["Add 10"])
+    stepped = check("the new step applies", screen_with("Hello, Matrix. Count: 11", "Matrix"))
+    if not stepped:
+        return failures
+    device.tap(stepped["Matrix"])
     device.shell("input keyevent KEYCODE_MOVE_END; input text Ny")
-    check("typing reaches the program", shows("Hello, MatrixNy. Count: 11"))
+    check("typing reaches the program", screen_with("Hello, MatrixNy. Count: 11"))
     device.shell("input keyevent KEYCODE_BACK")  # Closes the keyboard, if one opened.
     time.sleep(1)
     if device.running(identifier):
         device.shell("input keyevent KEYCODE_BACK")
     check("back closes the window and ends the program", lambda: not device.running(identifier))
     device.start(identifier)
-    check("it starts again fresh", shows("Hello, Matrix. Count: 0"))
-    device.tap(device.screen(identifier)["Close"])
+    fresh = check("it starts again fresh", screen_with("Hello, Matrix. Count: 0", "Close"), 45)
+    if not fresh:
+        return failures
+    device.tap(fresh["Close"])
     check("its own Close button ends it", lambda: not device.running(identifier))
     return failures
 

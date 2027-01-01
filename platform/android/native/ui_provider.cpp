@@ -398,6 +398,7 @@ Result Context::window(const std::string &title, std::int64_t width, std::int64_
 Result Context::widget(const std::string &kind, std::int64_t parent, const std::string &supplied) {
   NIL_UI_CHECK();
   if (!valid_text(supplied)) return failure(text_error);
+  if (kind == "free_area") return failure("free placement is unavailable on Android");
   Kind named;
   if (!kind_named(kind, named)) return failure(kind_error);
   const std::string label = named == Kind::text_area || has_items(named) ? normalize_lines(supplied) : supplied;
@@ -466,6 +467,31 @@ Result Context::grid_attach(std::int64_t grid, std::int64_t child, std::int64_t 
   node->placement = placement;
   return success();
 }
+
+// The NDK also defines __linux__. Satisfy the current SDK's desktop hooks
+// here so the linker never loads libnil.a's GTK provider into an Android app.
+#ifdef NIL_MOBILE_UI_PLACE_WIDGET
+Result Context::place_widget(std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                             std::int64_t, std::int64_t) {
+  return failure("free placement is unavailable on Android");
+}
+Result Context::raise_widget(std::int64_t) { return failure("free placement is unavailable on Android"); }
+#endif
+#ifdef NIL_MOBILE_UI_RESERVE_WEBVIEW
+Result Context::reserve_webview(std::int64_t, std::weak_ptr<std::function<void()>>, void *&box) {
+  box = nullptr;
+  return failure("mounted WebViews are unavailable on Android");
+}
+#endif
+#if defined(__linux__) && defined(NIL_MOBILE_UI_LIVE_PUMP)
+bool Context::live_pump() { return false; }
+Result Context::live_handles(std::int64_t, std::vector<std::int64_t> &) {
+  return failure("live UI debugging is unavailable on Android");
+}
+Result Context::live_input(std::int64_t, const std::string &, const std::string &, std::int64_t) {
+  return failure("live UI debugging is unavailable on Android");
+}
+#endif
 
 Result Context::set_text(std::int64_t handle, const std::string &supplied) {
   NIL_UI_CHECK();
@@ -686,6 +712,7 @@ Result Context::set_string(std::int64_t handle, const std::string &property, con
 Result Context::dialog(std::int64_t window, const std::string &kind, const std::string &title, const std::string &detail) {
   NIL_UI_CHECK();
   auto *node = impl_->find(window); if (!node) return Impl::bad_handle();
+  if (kind == "folder") return failure("folder selection is unsupported by this provider");
   DialogRequest request;
   if (auto result = check_dialog(kind, title, detail, request); !result) return result;
   if (node->kind != Kind::window || !Impl::property(*node, "visible") || impl_->has_dialog(window)) return failure(dialog_window_error);

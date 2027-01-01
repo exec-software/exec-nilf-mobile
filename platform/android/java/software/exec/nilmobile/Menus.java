@@ -19,6 +19,7 @@ final class Menus {
     private static final int MENU = 18, ITEM = 19, CHECK = 20; // Others are separators.
     private static final int CONTROL = 1, SHIFT = 2, ALT = 4;
     private static final int FUNCTION = 0x100, DELETE = 0x200; // As in ui_controls.hpp.
+    private static final int ESCAPE = 0x201, LEFT = 0x202, RIGHT = 0x203;
 
     private static final class Entry {
         long handle;
@@ -106,14 +107,21 @@ final class Menus {
             | ((modifiers & ALT) != 0 ? KeyEvent.META_ALT_ON : 0);
     }
 
+    static int shortcutKey(int code) {
+        if (code >= KeyEvent.KEYCODE_A && code <= KeyEvent.KEYCODE_Z) return 'A' + code - KeyEvent.KEYCODE_A;
+        if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) return '0' + code - KeyEvent.KEYCODE_0;
+        if (code >= KeyEvent.KEYCODE_F1 && code <= KeyEvent.KEYCODE_F12) return FUNCTION + 1 + code - KeyEvent.KEYCODE_F1;
+        if (code == KeyEvent.KEYCODE_FORWARD_DEL) return DELETE;
+        if (code == KeyEvent.KEYCODE_ESCAPE) return ESCAPE;
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT) return LEFT;
+        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) return RIGHT;
+        return 0;
+    }
+
     /** Handles every shortcut, including function keys, which Android menus do not support. */
     static boolean shortcut(long window, KeyEvent event) {
-        int code = event.getKeyCode(), key;
-        if (code >= KeyEvent.KEYCODE_A && code <= KeyEvent.KEYCODE_Z) key = 'A' + code - KeyEvent.KEYCODE_A;
-        else if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) key = '0' + code - KeyEvent.KEYCODE_0;
-        else if (code >= KeyEvent.KEYCODE_F1 && code <= KeyEvent.KEYCODE_F12) key = FUNCTION + 1 + code - KeyEvent.KEYCODE_F1;
-        else if (code == KeyEvent.KEYCODE_FORWARD_DEL) key = DELETE;
-        else return false;
+        int key = shortcutKey(event.getKeyCode());
+        if (key == 0) return false;
         for (Entry entry : windows.getOrDefault(window, List.of())) {
             if (entry.key != key || !event.hasModifiers(meta(entry.modifiers))) continue;
             if (!entry.enabled) return false;

@@ -5,13 +5,19 @@
 Programs compile ahead of time. Nothing is interpreted on the phone by default.
 
 ```text
-Ny / Matrix ── nilcompiler ──> NIL ─┬─ nilassembler ─────────────────> object
-                                    │    + launch.cpp + libnil.a ────> Linux executable
-                                    ├─ nilassembler --target TRIPLE ─> object
-                                    │    + launch.cpp + libnil.a (MinGW-w64) ─> Windows executable
-                                    └─ nilassembler --target TRIPLE ─> object
-                                         + host.cpp + libnil.a (NDK) ─> libnilapp.so ─> APK
+Ny / Matrix
+  ├─ host                → NIL → host object + launch.cpp + libnil.a → Linux executable
+  ├─ windows-gnu/x86_64  → NIL → COFF + launch.cpp + MinGW runtime  → Windows executable
+  ├─ android/arm64       → NIL → ELF + JNI host + NDK runtime       → arm64-v8a/libnilapp.so ┐
+  └─ android/x86_64      → NIL → ELF + JNI host + NDK runtime       → x86_64/libnilapp.so    ┴ APK
 ```
+
+On target-aware SDKs, `nilbuild check` and `nilcompiler` select the same
+destination before `nilassembler --target` runs. The launcher validates
+the profile against `nilcompiler --list-targets`. A dual-ABI Android build
+keeps one loose NIL file per ABI. It checks SQLite use per library and
+collects third-party notices across both. The original SDK uses one
+shared file for both architectures. See [ADR 0003](adr/0003-destination-builds.md).
 
 The generated object defines C `main`. An Android library has no process
 entry, so the build renames it to `nil_mobile_main` and `platform/android`

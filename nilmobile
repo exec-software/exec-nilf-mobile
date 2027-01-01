@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import functools
 import json
 import os
 import platform
@@ -31,6 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 HOST = ROOT / "platform" / "android"
 MINGW = "x86_64-w64-mingw32-"
+WINDOWS_TRIPLE = "x86_64-w64-windows-gnu"
+ANDROID_PROFILES = {"arm64-v8a": "android/arm64", "x86_64": "android/x86_64"}
 TRIPLES = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 
@@ -68,6 +71,49 @@ class Toolchain:
         self.nil = Path(os.environ.get("NIL_SDK", ROOT / "sdk")).resolve()
         if not (self.nil / "nilcompiler").is_file():
             raise Failure(f"no NIL SDK at {self.nil}; run scripts/update-sdk.sh")
+
+    @functools.cached_property
+    def target_inventory(self) -> dict | None:
+        """Only the original SDKs, without target selection, share host-selected NIL."""
+        compiler = self.nil / "nilcompiler"
+        help_text = run(compiler, "--help", capture=True)
+        if "nilcompiler" not in help_text or "--no-bundle" not in help_text:
+            raise Failure("unrecognized nilcompiler help; cannot determine target support")
+        if "--list-targets" not in help_text and "--cfg-target" not in help_text and "--emit-object" not in help_text:
+            return None
+        if "--list-targets" not in help_text or "--cfg-target" not in help_text:
+            raise Failure("nilcompiler must support both --list-targets and --cfg-target")
+        try:
+            report = json.loads(run(compiler, "--list-targets", capture=True, merge_stderr=False))
+        except json.JSONDecodeError as reason:
+            raise Failure(f"invalid nilcompiler target inventory: {reason}") from None
+        if (not isinstance(report, dict) or report.get("schema") != "nil.targets.v1"
+                or not isinstance(report.get("host"), str) or not report["host"]
+                or not isinstance(report.get("targets"), list) or not report["targets"]):
+            raise Failure("expected a nil.targets.v1 report from nilcompiler --list-targets")
+        inventory = {}
+        for row in report["targets"]:
+            if (not isinstance(row, dict) or not isinstance(row.get("object"), bool)
+                    or not all(isinstance(row.get(key), str) and row[key] for key in ("name", "triple", "format", "entry"))
+                    or row["name"] in inventory):
+                raise Failure("invalid or duplicate profile in nilcompiler --list-targets")
+            inventory[row["name"]] = row
+        return inventory
+
+    def target_flags(self, name: str, triple: str, object_format: str) -> tuple[str, ...]:
+        if self.target_inventory is None:
+            return ()
+        row = self.target_inventory.get(name)
+        if (not row or not row["object"] or row["triple"] != triple
+                or row["format"] != object_format or row["entry"] != "main"):
+            raise Failure(f"nilcompiler cannot emit the required {name} profile ({triple}, {object_format}, main)")
+        return (f"--cfg-target={name}",)
+
+    def android_flags(self, abi: str) -> tuple[str, ...]:
+        return self.target_flags(ANDROID_PROFILES[abi], f"{TRIPLES[abi]}{self.min_api}", "ELF")
+
+    def windows_flags(self) -> tuple[str, ...]:
+        return self.target_flags("windows-gnu/x86_64", WINDOWS_TRIPLE, "COFF")
 
     def android(self) -> None:
         home = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android" / "Sdk"))
@@ -118,15 +164,18 @@ class Project:
             # Resolution has written the lock. Checking must not update it.
             self.arguments.append("--locked")
 
-    def check(self) -> None:
-        run(self.tools.nil / "nilbuild", "check", *self.arguments)
+    def check(self, *options) -> None:
+        run(self.tools.nil / "nilbuild", "check", *self.arguments, *options)
+
+    def compiler_command(self, *options) -> list:
+        return [self.tools.nil / "nilcompiler", *options, "--sdk-path", self.tools.nil,
+                *[part for path in self.config["includePaths"] for part in ("-I", path)],
+                self.config["entry"]]
 
     def compile(self, *options, output: Path) -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         # The compiler searches its working directory first, as it does for check.
-        run(self.tools.nil / "nilcompiler", *options, "--sdk-path", self.tools.nil,
-            *[part for path in self.config["includePaths"] for part in ("-I", path)],
-            self.config["entry"], "-o", output, cwd=self.root)
+        run(*self.compiler_command(*options), "-o", output, cwd=self.root)
 
 
 class Icon:
@@ -294,11 +343,11 @@ def opens_window(nil: Path) -> bool:
     return b"ui.v1.window" in content or b"game.v1.open" in content
 
 
-def write_notices(project: Project, nil: Path, folder: Path) -> Path:
+def write_notices(project: Project, nil: Path, folder: Path, *additional: Path) -> Path:
     """The license texts of what is built into the program, to travel with it."""
     sdk = project.tools.nil
     parts = [("NIL Framework, whose runtime is part of this program", sdk / "LICENSE")]
-    if b"game.v1." in nil.read_bytes():
+    if any(b"game.v1." in program.read_bytes() for program in (nil, *additional)):
         parts += [("stb_image, stb_truetype and stb_vorbis, used to read pictures, fonts and sounds", sdk / "notices/stb.txt"),
                   ("Noto Sans, the built-in font", sdk / "notices/noto-sans.txt")]
     missing = [str(path) for _, path in parts if not path.is_file()]
@@ -381,9 +430,9 @@ END
 def build_windows(project: Project, options: tuple = ()) -> Path:
     tools = project.tools
     tools.windows()
-    work, package, nil = stage(project, "windows", options)
+    work, package, nil = stage(project, "windows", (*tools.windows_flags(), *options))
     program, script, resources = work / "program.obj", work / "app.rc", work / "app.res.o"
-    run(tools.nil / "nilassembler", "--target", "x86_64-w64-windows-gnu", "-o", program, nil, capture=True)
+    run(tools.nil / "nilassembler", "--target", WINDOWS_TRIPLE, "-o", program, nil, capture=True)
     resources_text, icon = windows_resources(project), project_icon(project)
     if icon:
         (work / "app.ico").write_bytes(icon.windows())
@@ -459,11 +508,18 @@ def build_library(tools: Toolchain, nil: Path, work: Path, abi: str) -> Path:
     program, library = directory / "program.o", directory / "libnilapp.so"
     run(tools.nil / "nilassembler", "--target", triple, "-o", program, nil, capture=True)
     run(tools.llvm / "llvm-objcopy", "--redefine-sym", "main=nil_mobile_main", program)
+    # Older SDKs omit these Context members. Probe the headers paired with
+    # the archive so Android supplies exactly its provider interface.
+    include = tools.nil / "mobile" / "include"
+    ui_header = (include / "ui_runtime.hpp").read_text(encoding="utf-8")
+    ui_flags = [f"-DNIL_MOBILE_UI_{name.upper()}=1"
+                for name in ("place_widget", "reserve_webview", "live_pump")
+                if re.search(rf"^\s*(?:Result|bool)\s+{name}\s*\(", ui_header, re.MULTILINE)]
     # Only JNI entry points are exported. 16 KiB pages are required by current
     # Android devices and harmless on older ones.
     run(tools.llvm / "clang++", f"--target={triple}", "-std=c++17", "-O2", "-fPIC", "-shared",
         "-fvisibility=hidden", "-Wall", "-Wextra", "-static-libstdc++",
-        "-I", tools.nil / "mobile" / "include",
+        "-I", include, *ui_flags,
         # Before libnil.a, so the archive's desktop provider is never pulled in.
         *sorted((HOST / "native").glob("*.cpp")), program, tools.runtime / abi / "libnil.a",
         "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined", "-Wl,--wrap=exit", "-Wl,--wrap=dlopen",
@@ -484,6 +540,18 @@ def build_dex(tools: Toolchain, work: Path) -> Path:
     return dex / "classes.dex"
 
 
+def android_programs(project: Project, work: Path, abis: list[str], options: tuple) -> dict[str, Path]:
+    """Compile each selected profile once. Only old SDKs produce a shared file."""
+    flags = {abi: project.tools.android_flags(abi) for abi in abis}
+    programs = {}
+    for abi, selection in flags.items():
+        nil = (work / abi if selection else work) / f"{project.name}.nil"
+        if nil not in programs.values():
+            project.compile("--no-bundle", *selection, *options, output=nil)
+        programs[abi] = nil
+    return programs
+
+
 def build_android(project: Project, abis: list[str], release: bool, options: tuple = ()) -> Path:
     tools = project.tools
     tools.android()
@@ -491,23 +559,23 @@ def build_android(project: Project, abis: list[str], release: bool, options: tup
     work.mkdir(parents=True, exist_ok=True)
     manifest = work / "AndroidManifest.xml"
     manifest.write_text(android_manifest(project, tools, not release), encoding="utf-8")
-    nil = work / f"{project.name}.nil"
-    project.compile("--no-bundle", *options, output=nil)
+    programs = android_programs(project, work, abis, options)
 
     with concurrent.futures.ThreadPoolExecutor() as pool:
         dex = pool.submit(build_dex, tools, work)
-        libraries = {abi: pool.submit(build_library, tools, nil, work, abi) for abi in abis}
+        libraries = {abi: pool.submit(build_library, tools, nil, work, abi) for abi, nil in programs.items()}
         unaligned = work / "unaligned.apk"
         icon = android_icon(project, tools, work)
         run(tools.build_tools / "aapt2", "link", "--manifest", manifest,
             "-I", tools.platform / "android.jar", "-o", unaligned, *([icon] if icon else []))
         with zipfile.ZipFile(unaligned, "a") as package:
             package.write(dex.result(), "classes.dex", zipfile.ZIP_DEFLATED)
-            package.write(write_notices(project, nil, work), "THIRD-PARTY-NOTICES.txt", zipfile.ZIP_DEFLATED)
+            first, *others = dict.fromkeys(programs.values())
+            package.write(write_notices(project, first, work, *others), "THIRD-PARTY-NOTICES.txt", zipfile.ZIP_DEFLATED)
             for abi, library in libraries.items():
                 # Stored, not deflated: Android maps it straight from the APK.
                 package.write(library.result(), f"lib/{abi}/libnilapp.so", zipfile.ZIP_STORED)
-                if uses_database(nil):
+                if uses_database(programs[abi]):
                     package.write(tools.runtime / abi / "libsqlite3.so", f"lib/{abi}/libsqlite3.so", zipfile.ZIP_STORED)
             # The app copies these to its working directory, so a program reads
             # "assets/..." by the same relative path as in its project.
@@ -605,8 +673,8 @@ def main() -> int:
             doctor()
             return 0
         project = Project(args.project, Toolchain(), locked=args.locked)
-        project.check()
         if args.target != "android":
+            project.check(*(project.tools.windows_flags() if args.target == "windows" else ()))
             output = (build_desktop if args.target == "desktop" else build_windows)(project)
             if args.command == "run":
                 launcher = [] if args.target == "desktop" else [shutil.which("wine")]
@@ -615,11 +683,13 @@ def main() -> int:
                 sys.stdout.flush()
                 return subprocess.run([*launcher, output, *program_arguments], cwd=output.parent).returncode
         else:
+            project.tools.android()
+            abis = list(dict.fromkeys(args.abi or TRIPLES))
+            for selection in dict.fromkeys(project.tools.android_flags(abi) for abi in abis):
+                project.check(*selection)
             if args.command == "run":
-                project.tools.android()
                 device = pick_device(project.tools, args.device)
-            output = build_android(project, list(dict.fromkeys(args.abi or TRIPLES)),
-                                   getattr(args, "release", False))
+            output = build_android(project, abis, getattr(args, "release", False))
             if args.command == "run":
                 run_android(project, output, device)
                 return 0

@@ -43,6 +43,7 @@ def execute(target, program, *arguments, cwd, timeout=60):
 
 
 def programs(tools, target):
+    selection = tools.windows_flags() if target == "windows" else ()
     sources = [source for record in sorted((FRAMEWORK / "tests").rglob("*.stdout"))
                for source in (record.with_suffix(".ny"), record.with_suffix(".matrix")) if source.is_file() and source.stem not in NEEDS_SETUP]
     assert sources, "no recorded programs; run scripts/update-sdk.sh"
@@ -51,8 +52,8 @@ def programs(tools, target):
         directory = root / f"{source.parent.name}-{source.name}"
         directory.mkdir()
         nil = directory / "program.nil"
-        compiled = subprocess.run([tools.nil / "nilcompiler", "--no-bundle", "-I", tools.nil / "nilstd/src",
-                                   "-I", source.parent, source, "-o", nil], capture_output=True, text=True)
+        compiled = subprocess.run([tools.nil / "nilcompiler", "--no-bundle", *selection, "--sdk-path", tools.nil,
+                                   "-I", tools.nil / "nilstd", "-I", source.parent, source, "-o", nil], capture_output=True, text=True)
         if compiled.returncode:
             return "needs other inputs", ""
         project = nilmobile.Project.__new__(nilmobile.Project)
@@ -80,9 +81,10 @@ def programs(tools, target):
 
 
 def interface(tools, target):
+    selection = tools.windows_flags() if target == "windows" else ()
     failures = 0
     with tempfile.TemporaryDirectory(prefix="nil-mobile-ui-") as directory:
-        for project, tests in test_ui.suite_projects(tools, Path(directory)):
+        for project, tests in test_ui.suite_projects(tools, Path(directory), selection):
             program = BUILD[target](project, ("--test",))
             for test in tests:
                 code, output, error = execute(target, program, test["id"], cwd=program.parent)

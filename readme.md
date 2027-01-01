@@ -57,6 +57,23 @@ Use `build` to produce the executable or APK without launching it. The command
 prints the output path. Windowed desktop applications also get a Windows ZIP
 or a Linux `.tar.gz` with a desktop menu installer.
 
+For source guarded by `cfg(platform = ...)` or `cfg(arch = ...)`, use a
+target-aware SDK. The original pin predates these options. The following
+example builds [a tested framework candidate](https://github.com/exec-software/exec-nilf/commit/49ee95ae68fd5e7e479a6d8ea8c45f6b24185c2e)
+in this checkout without changing `framework-revision.txt`.
+
+```sh
+scripts/update-sdk.sh --ref 49ee95ae68fd5e7e479a6d8ea8c45f6b24185c2e
+./sdk/nilcompiler --list-targets
+python3 -B tests/test_target_builds.py
+```
+
+Each Android ABI now selects its own conditional source. Windows uses
+`windows-gnu/x86_64`. A missing or incompatible profile stops the build.
+See [destination builds](docs/adr/0003-destination-builds.md) for the
+older SDK behavior and the [platform evidence](docs/platform-support.md)
+for details of the checks.
+
 To run on Android, connect a test phone with USB debugging enabled or start
 an emulator. Replace `SERIAL` with its identifier from `adb devices`.
 The Android command installs and starts the debug app. Running the Windows

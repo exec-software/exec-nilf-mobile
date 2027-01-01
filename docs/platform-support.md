@@ -8,10 +8,31 @@ A platform is listed as working only where it was run, with what was run.
 | Windows x86_64 | Console, interface, database and canvas programs **under Wine** | Cross-compiled on Linux, 2026-12-20 and 2026-12-21. Not yet run on Windows |
 | Android x86_64 | Console, interface, locked packages, Daypack and Field Notes | Android 16 emulator, 2026-12-20 and 2026-12-21 |
 | Android arm64-v8a | Console, native controls and Lantern on a physical phone | Samsung phone with Android 17, 2026-12-20. Also the Android 16 emulator's ARM translation |
-| iOS | Not supported | The compiler emits arm64 device and simulator objects; nothing has been linked or run |
+| iOS | No Mobile packaging command | The framework has a [standalone UIKit example](https://github.com/exec-software/exec-nilf/tree/49ee95ae68fd5e7e479a6d8ea8c45f6b24185c2e/examples/ios) for a scalar Matrix and Ny application. |
 | macOS | On hold | The NIL Framework supports it as a development host |
 
 The minimum Android version is 10 (API 29).
+
+## Destination checks on January 1, 2027
+
+With framework `49ee95a` the [target regression](../tests/test_target_builds.py)
+built a Windows x64 PE and both Android ABIs from guarded Ny source.
+It verified that only the ARM library needed SQLite and the APK carried
+the x86-64 branch's game notices. All three target-specific Matrix test
+IDs ran in the strict interpreter. A separate Windows console probe ran
+under Wine and printed its Windows-only marker.
+
+A signed dual-ABI debug APK passed alignment and signing checks. Its
+x86-64 branch ran on an isolated Android 16 emulator and printed its own
+marker with exit zero. The ARM64 slice was inspected. The
+[provider regression](../tests/test_android_provider.py) also links the
+Matrix counter without a GTK loader and checks shortcut mappings, including
+Escape and the horizontal arrow keys. Directory picking remains GTK-only.
+
+All six shared window tests passed on Linux, Windows under Wine and the
+Android 16 x86-64 emulator. The emulator also ran the Matrix Counter
+through button presses, checkbox changes, text entry, Back, restart and
+Close. No physical Android device was used for this round.
 
 ## Interface
 
